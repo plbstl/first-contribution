@@ -47,7 +47,7 @@
     "@eslint/js": "10.0.1",
     "@jscpd/badge-reporter": "4.2.5",
     "@octokit/webhooks-types": "7.6.1",
-    "@types/node": "25.9.3",
+    "@types/node": "^24",
     "@vitest/coverage-istanbul": "5.1.2",
     "@vitest/eslint-plugin": "1.6.28",
     "badge-maker": "6.0.0",
