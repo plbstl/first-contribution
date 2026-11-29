@@ -50,7 +50,8 @@ That's all you need.
 >
 > GitHub's
 > [default policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
-> may block `pull_request_target` in affected public repositories unless an applicable Actions policy allows it.
+> may block `pull_request_target` in some public repositories unless an Actions policy allows it. See
+> [Security](#security).
 
 <p align="center">
 <img src="./assets/issue-opened.jpg" width="650" alt="Example reply for when a first-timer opens an issue"/>
@@ -61,12 +62,12 @@ That's all you need.
 - Welcomes first-time issue authors and PR authors
 - Lets you customize messages for open, merge, and close events
 - Adds labels and emoji reactions
-- Detects real first-time contributors (checks commit history too)
-- Lets you skip welcoming internal contributors (org members/collaborators)
+- Detects real first-time contributors (also checks commit history)
+- Lets you skip internal contributors (org members and collaborators)
 
 > [!TIP]
 >
-> Action logs can help for troubleshooting
+> Check the action logs when troubleshooting.
 
 ## Configuration
 
@@ -87,7 +88,7 @@ That's all you need.
 | `reactions`                  | Reactions to add (comma separated)                                                                                                                 |
 | `issue-reactions`            | Reactions for issues (overrides reactions)                                                                                                         |
 | `pr-reactions`               | Reactions for PRs (overrides reactions)                                                                                                            |
-| `contribution-mode`          | `once` to greet only on a user’s absolute first interaction. [Default: greet on first issue and first PR]                                          |
+| `contribution-mode`          | `once` to greet only on a user's absolute first interaction. [Default: greet on first issue and first PR]                                          |
 | `fail-on-error`              | Fail the workflow if an error occurs. [Default: false]                                                                                             |
 | `skip-internal-contributors` | Skip org members and repository collaborators. Needs `GH_PAT_READ_ORG` env variable. See [Skip internal contributors](#skip-internal-contributors) |
 
@@ -95,14 +96,19 @@ That's all you need.
 >
 > `labels` and `reactions` are only applied when a contribution is **opened**.
 
+### Messages
+
+- `{fc-author}` is replaced with the contributor's username.
+- To reuse a message, set it to another input's name: `pr-opened-msg: issue-opened-msg`.
+
 ### Outputs
 
-| Output        | Description               |
-| ------------- | ------------------------- |
-| `type`        | `issue` or `pr`           |
-| `number`      | Issue or PR number        |
-| `username`    | Contributor's username    |
-| `comment-url` | URL of the posted comment |
+| Output        | Description                  |
+| ------------- | ---------------------------- |
+| `type`        | `issue` or `pr`              |
+| `number`      | Issue or PR number           |
+| `username`    | Contributor's username       |
+| `comment-url` | URL of the published comment |
 
 ## Examples
 
@@ -182,7 +188,7 @@ jobs:
           issue-opened-msg: |
             Hey @{fc-author}!
 
-            Looks like this is your first interaction with this repository.
+            Looks like this is your first issue/pull request in this repository.
             Thanks for contributing.
 
           pr-merged-msg: |
@@ -195,9 +201,9 @@ jobs:
 
 Internal contributors are organization members and repository collaborators.
 
-To enable this behavior, set `skip-internal-contributors` to true, and populate the `GH_PAT_READ_ORG` env variable.
+Set `skip-internal-contributors` to `true` and pass a `GH_PAT_READ_ORG` env variable:
 
-```yml
+```yaml
 steps:
   - uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
     env:
@@ -207,26 +213,25 @@ steps:
       # other options...
 ```
 
-Create a Personal Access Token (PAT) with <https://github.com/settings/tokens/new?scopes=read:org>. Only `read:org`
-scope is needed.
+Create the token at <https://github.com/settings/tokens/new?scopes=read:org>. It only needs the `read:org` scope.
 
 ## Security
 
-The workflow that calls this action chooses its trigger. The example above uses `pull_request_target` to comment on pull
-requests from forks. This action reads event data and uses the GitHub API. It does not check out or run PR code.
+The examples use `pull_request_target` so the action can comment on and label PRs from forks. That trigger runs with
+write access, so this action never checks out or runs PR code. It only reads the event payload and calls the GitHub API.
 
-If GitHub blocks the event, check **Settings → Actions → Policies**. Ask an organization or enterprise administrator if
-they manage the repository.
+Why not `pull_request`? On fork PRs its `GITHUB_TOKEN` is read-only, so comments and labels fail. `workflow_run` can
+work around that, but it needs two workflows and careful validation. This action doesn't support it yet.
 
-For fork PRs, `pull_request` is not a replacement when you need to comment or add labels because its `GITHUB_TOKEN` is
-read-only. A `workflow_run` setup needs two workflows and careful validation. This action does not currently support it.
+If GitHub blocks `pull_request_target`, check **Settings > Actions > Policies**, or ask your organization or enterprise
+admin if they manage the repository.
 
-Do not check out or run code from a PR in a privileged workflow. For example, this is unsafe:
-
-```yaml
-- uses: actions/checkout@commit-sha # vX.X.X
-  with:
-    ref: ${{ github.event.pull_request.head.sha }}
-```
-
-Never check out `github.event.pull_request.head.sha` inside a `pull_request_target` workflow.
+> [!WARNING]
+>
+> Never check out PR code in a `pull_request_target` workflow. This is unsafe:
+>
+> ```yaml
+> - uses: actions/checkout@commit-sha # vX.X.X
+>   with:
+>     ref: ${{ github.event.pull_request.head.sha }}
+> ```
