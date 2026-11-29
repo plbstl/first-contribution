@@ -46,6 +46,10 @@ jobs:
 
 That's all you need.
 
+> [!NOTE] GitHub's
+> [default policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+> may block `pull_request_target` in affected public repositories unless an applicable Actions policy allows it.
+
 <p align="center">
 <img src="./assets/issue-opened.jpg" width="650" alt="Example reply for when a first-timer opens an issue"/>
 </p>
@@ -206,17 +210,16 @@ scope is needed.
 
 ## Security
 
-This action uses `pull_request_target` so it can comment on PRs from forks.
+The workflow that calls this action chooses its trigger. The example above uses `pull_request_target` to comment on pull
+requests from forks. This action reads event data and uses the GitHub API. It does not check out or run PR code.
 
-That is safe as long as you **do not check out untrusted code from the PR**.
+If GitHub blocks the event, check **Settings → Actions → Policies**. Ask an organization or enterprise administrator if
+they manage the repository.
 
-Safe:
+For fork PRs, `pull_request` is not a replacement when you need to comment or add labels because its `GITHUB_TOKEN` is
+read-only. A `workflow_run` setup needs two workflows and careful validation. This action does not currently support it.
 
-```yaml
-- uses: actions/checkout@commit-sha # vX.X.X
-```
-
-Unsafe:
+Do not check out or run code from a PR in a privileged workflow. For example, this is unsafe:
 
 ```yaml
 - uses: actions/checkout@commit-sha # vX.X.X
