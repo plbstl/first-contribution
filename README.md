@@ -46,7 +46,9 @@ jobs:
 
 That's all you need.
 
-> [!NOTE] GitHub's
+> [!NOTE]
+>
+> GitHub's
 > [default policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
 > may block `pull_request_target` in affected public repositories unless an applicable Actions policy allows it.
 
