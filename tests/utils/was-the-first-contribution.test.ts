@@ -2,7 +2,6 @@
  * Unit tests for the action's `was_the_first_contribution` util.
  */
 
-import type { Issue, PullRequest } from '@octokit/webhooks-types'
 import { describe, expect, it } from 'vitest'
 import { was_the_first_contribution } from '~src/utils/index.ts'
 import { octokit } from '~tests/helpers.ts'
@@ -20,14 +19,14 @@ describe('was_the_first_contribution()', () => {
     user: { login: 'ghosty' },
     pull_request: {},
     created_at: '2025-01-15T12:00:00Z'
-  } as unknown as Issue | PullRequest
+  }
 
   const second_pr = {
     number: 105,
     user: { login: 'ghosty' },
     pull_request: {},
     created_at: '2025-02-20T12:00:00Z'
-  } as unknown as Issue | PullRequest
+  }
 
   it('returns true if the closed PR is the first and only one', async () => {
     octokit_listForRepo_mock.mockResolvedValue({ data: [first_pr] })
@@ -67,8 +66,8 @@ describe('was_the_first_contribution()', () => {
   })
 
   it('correctly handles issues', async () => {
-    const first_issue = { ...first_pr, pull_request: undefined } as unknown as Issue | PullRequest
-    const second_issue = { ...second_pr, pull_request: undefined } as unknown as Issue | PullRequest
+    const first_issue = { ...first_pr, pull_request: undefined }
+    const second_issue = { ...second_pr, pull_request: undefined }
     octokit_listForRepo_mock.mockResolvedValue({ data: [second_issue, first_issue] })
 
     const result = await was_the_first_contribution(octokit, {

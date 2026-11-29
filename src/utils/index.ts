@@ -7,3 +7,5 @@ export { is_first_time_contributor } from './is-first-time-contributor.ts'
 export { is_internal_contributor } from './is-internal-contributor.ts'
 export { is_supported_event } from './is-supported-event.ts'
 export { was_the_first_contribution } from './was-the-first-contribution.ts'
+
+export type * from './types.ts'

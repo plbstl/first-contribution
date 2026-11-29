@@ -1,6 +1,6 @@
 import * as core from '@actions/core'
 import type { getOctokit } from '@actions/github'
-import type { Issue, PullRequest } from '@octokit/webhooks-types'
+import type { IssueOrPull } from './types.ts'
 
 /**
  * Checks if the specific issue or pull request that triggered the workflow
@@ -58,7 +58,7 @@ export async function was_the_first_contribution(
 interface WasTheFirstContributionOpts {
   author: string
   is_pull_request: boolean
-  issue_or_pull_request: Issue | PullRequest
+  issue_or_pull_request: IssueOrPull
   owner: string
   repo: string
 }

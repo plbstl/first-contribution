@@ -1,6 +1,5 @@
 import * as core from '@actions/core'
 import * as github from '@actions/github'
-import type { Issue, PullRequest } from '@octokit/webhooks-types'
 import {
   add_labels,
   add_reactions,
@@ -10,6 +9,7 @@ import {
   is_first_time_contributor,
   is_internal_contributor,
   is_supported_event,
+  type IssueOrPull,
   was_the_first_contribution
 } from './utils/index.ts'
 
@@ -46,7 +46,7 @@ export async function run(): Promise<ErrorOccurred> {
     // helper variables
     const fc_event = get_fc_event(payload_action, payload)
     const interaction = fc_event.name === 'issue' ? 'issue' : 'pull request'
-    const issue_or_pull_request = (payload.issue ?? payload.pull_request) as Issue | PullRequest
+    const issue_or_pull_request = (payload.issue ?? payload.pull_request) as IssueOrPull
     const author = issue_or_pull_request.user.login
     const owner = github.context.repo.owner
     const repo = github.context.repo.repo
