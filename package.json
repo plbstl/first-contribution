@@ -24,9 +24,6 @@
     "first-interaction",
     "label"
   ],
-  "engines": {
-    "node": ">=24"
-  },
   "scripts": {
     "test": "vitest --run",
     "jscpd": "jscpd",
@@ -64,5 +61,16 @@
     "vite": "8.4.0",
     "vitest": "5.1.2"
   },
-  "packageManager": "pnpm@12.23.0"
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^24",
+      "onFail": "download"
+    }
+  }
 }
