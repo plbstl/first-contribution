@@ -43,7 +43,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@jscpd/badge-reporter": "4.2.5",
-    "@types/node": "^24",
+    "@types/node": "^26",
     "@vitest/coverage-istanbul": "5.1.2",
     "@vitest/eslint-plugin": "1.6.28",
     "badge-maker": "6.0.0",
