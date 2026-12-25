@@ -32,7 +32,7 @@ jobs:
       issues: write # Only needed when adding comments and labels on issues
       pull-requests: write # Only needed when adding comments and labels on PRs
     steps:
-      - uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
+      - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
         with:
           issue-opened-msg: |
             Hey @{fc-author} 👋
@@ -115,7 +115,7 @@ That's all you need.
 ### Reactions
 
 ```yaml
-- uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
+- uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
   with:
     issue-reactions: eyes
     pr-reactions: +1, rocket
@@ -124,7 +124,7 @@ That's all you need.
 ### Greet only once
 
 ```yaml
-- uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
+- uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
   with:
     contribution-mode: once
     issue-opened-msg: >
@@ -148,7 +148,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
+      - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
         with:
           pr-merged-msg: >
             @all-contributors please add @{fc-author} for ${{ join(github.event.pull_request.labels.*.name, ', ') }}
@@ -172,7 +172,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
+      - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
         env:
           GH_PAT_READ_ORG: ${{ secrets.GH_PAT_READ_ORG }} # https://github.com/settings/tokens/new?scopes=read:org
         with:
@@ -205,7 +205,7 @@ Set `skip-internal-contributors` to `true` and pass a `GH_PAT_READ_ORG` env vari
 
 ```yaml
 steps:
-  - uses: plbstl/first-contribution@83d01791d731da2511177cd1d0e8834ee87678ab # v4.3.4
+  - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
     env:
       GH_PAT_READ_ORG: ${{ secrets.GH_PAT_READ_ORG }}
     with:
