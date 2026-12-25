@@ -38,6 +38,9 @@ describe('was_the_first_contribution()', () => {
     })
 
     expect(result).toBe(true)
+    expect(octokit_listForRepo_mock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ creator: default_opts.creator })
+    )
   })
 
   it('returns true if the closed PR is the first of several', async () => {
