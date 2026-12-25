@@ -1,0 +1,2 @@
+minimumReleaseAgeExclude:
+  - '@vitest/eslint-plugin@1.6.29'
