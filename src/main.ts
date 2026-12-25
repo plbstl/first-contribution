@@ -92,7 +92,7 @@ export async function run(): Promise<ErrorOccurred> {
       is_relevant_first_timer = await was_the_first_contribution(octokit, {
         owner,
         repo,
-        author,
+        creator: author,
         is_pull_request,
         issue_or_pull_request
       })
