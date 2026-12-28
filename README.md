@@ -201,9 +201,9 @@ jobs:
 `fail-on-error` defaults to `false`. Greeting first-time contributors is usually best-effort, so a failed comment,
 label, or API call does not fail the workflow.
 
-The tradeoff is that a green check does not mean the action succeeded. `core.error()` already records the failure in the
-step log. When an error is swallowed, the action also writes a job summary on the workflow run page and sets the `error`
-output so later steps can check it. Set `fail-on-error` to `true` if a greeting failure should fail the step. If
+The trade-off is that a green check does not mean the action succeeded. `core.error()` already records the failure in
+the step log. When an error is swallowed, the action also writes a job summary on the workflow run page and sets the
+`error` output so later steps can check it. Set `fail-on-error` to `true` if a greeting failure should fail the step. If
 `GH_PAT_READ_ORG` is configured and GitHub rejects it, `fail-on-error: true` still fails the step.
 
 ### Skip internal contributors
