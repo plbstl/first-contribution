@@ -56,24 +56,32 @@ export async function run(): Promise<ErrorOccurred> {
     const should_skip = core.getBooleanInput('skip-internal-contributors')
     if (should_skip) {
       const pat_token = process.env['GH_PAT_READ_ORG']
+      // Existing workflows may still pass GH_PAT_READ_ORG. Prefer it when set
+      // so private org membership checks keep working. Otherwise use the
+      // workflow token from the `token` input.
+      const lookup_octokit = pat_token ? github.getOctokit(pat_token) : octokit
       if (pat_token) {
-        const org_octokit = github.getOctokit(pat_token)
-        const is_internal = await is_internal_contributor(org_octokit, {
-          author,
-          owner,
-          repo
-        })
-        if (is_internal) {
-          core.info(`@${author} is an internal contributor. Exiting..`)
-          return false
-        } else {
-          core.info(`@${author} is NOT an internal contributor.`)
-        }
+        core.info('Using `GH_PAT_READ_ORG` for the internal-contributor check.')
       } else {
-        core.info('`GH_PAT_READ_ORG` env variable is unavailable. Cannot skip internal contributors.')
+        core.info(
+          '`GH_PAT_READ_ORG` is not set. Checking internal contributors with `author_association` and the workflow token.'
+        )
       }
-    } else {
-      // core.info('Consider enabling `skip-internal-contributors` to avoid greeting internal contributors.')
+
+      const is_internal = await is_internal_contributor(lookup_octokit, {
+        author,
+        owner,
+        repo,
+        issue_number: issue_or_pull_request.number,
+        ...(issue_or_pull_request.author_association !== undefined
+          ? { author_association: issue_or_pull_request.author_association }
+          : {})
+      })
+      if (is_internal) {
+        core.info(`@${author} is an internal contributor. Exiting..`)
+        return false
+      }
+      core.info(`@${author} is NOT an internal contributor.`)
     }
 
     // check if author is first-timer
@@ -152,7 +160,13 @@ export async function run(): Promise<ErrorOccurred> {
     if (fail_on_error) {
       core.setFailed(message)
     } else {
+      // Keep the step successful so greeting failures do not fail the workflow,
+      // but surface the swallowed error on the run as a warning annotation.
       core.error(message)
+      core.warning(
+        `first-contribution did not complete. The workflow continued because fail-on-error is false. Set fail-on-error to true if this step should fail. Error: ${message}`,
+        { title: 'first-contribution error swallowed' }
+      )
     }
     return true
   }

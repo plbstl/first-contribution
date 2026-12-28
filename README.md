@@ -73,24 +73,24 @@ That's all you need.
 
 ### Inputs
 
-| Input                        | Description                                                                                                                                        |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `token`                      | GitHub token for API access. [Default: github.token]                                                                                               |
-| `issue-opened-msg`           | Message for a first-time issue                                                                                                                     |
-| `pr-opened-msg`              | Message for a first-time PR                                                                                                                        |
-| `issue-completed-msg`        | Message when a first-time issue is closed as completed                                                                                             |
-| `issue-not-planned-msg`      | Message when a first-time issue is closed as not planned                                                                                           |
-| `pr-merged-msg`              | Message when a first-time PR is merged                                                                                                             |
-| `pr-closed-msg`              | Message when a first-time PR is closed (not merged)                                                                                                |
-| `labels`                     | Labels to add (comma separated)                                                                                                                    |
-| `issue-labels`               | Labels for issues (overrides labels)                                                                                                               |
-| `pr-labels`                  | Labels for PRs (overrides labels)                                                                                                                  |
-| `reactions`                  | Reactions to add (comma separated)                                                                                                                 |
-| `issue-reactions`            | Reactions for issues (overrides reactions)                                                                                                         |
-| `pr-reactions`               | Reactions for PRs (overrides reactions)                                                                                                            |
-| `contribution-mode`          | `once` to greet only on a user's absolute first interaction. [Default: greet on first issue and first PR]                                          |
-| `fail-on-error`              | Fail the workflow if an error occurs. [Default: false]                                                                                             |
-| `skip-internal-contributors` | Skip org members and repository collaborators. Needs `GH_PAT_READ_ORG` env variable. See [Skip internal contributors](#skip-internal-contributors) |
+| Input                        | Description                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `token`                      | GitHub token for API access. [Default: github.token]                                                         |
+| `issue-opened-msg`           | Message for a first-time issue                                                                               |
+| `pr-opened-msg`              | Message for a first-time PR                                                                                  |
+| `issue-completed-msg`        | Message when a first-time issue is closed as completed                                                       |
+| `issue-not-planned-msg`      | Message when a first-time issue is closed as not planned                                                     |
+| `pr-merged-msg`              | Message when a first-time PR is merged                                                                       |
+| `pr-closed-msg`              | Message when a first-time PR is closed (not merged)                                                          |
+| `labels`                     | Labels to add (comma separated)                                                                              |
+| `issue-labels`               | Labels for issues (overrides labels)                                                                         |
+| `pr-labels`                  | Labels for PRs (overrides labels)                                                                            |
+| `reactions`                  | Reactions to add (comma separated)                                                                           |
+| `issue-reactions`            | Reactions for issues (overrides reactions)                                                                   |
+| `pr-reactions`               | Reactions for PRs (overrides reactions)                                                                      |
+| `contribution-mode`          | `once` to greet only on a user's absolute first interaction. [Default: greet on first issue and first PR]    |
+| `fail-on-error`              | Fail the workflow if an error occurs. [Default: false] See [Fail on error](#fail-on-error)                   |
+| `skip-internal-contributors` | Skip org members and repository collaborators. See [Skip internal contributors](#skip-internal-contributors) |
 
 > [!NOTE]
 >
@@ -173,8 +173,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
-        env:
-          GH_PAT_READ_ORG: ${{ secrets.GH_PAT_READ_ORG }} # https://github.com/settings/tokens/new?scopes=read:org
         with:
           skip-internal-contributors: true
           issue-labels: first-issue, needs-triage
@@ -197,23 +195,39 @@ jobs:
             Your first PR was merged. Thank you!
 ```
 
+### Fail on error
+
+`fail-on-error` defaults to `false`. Greeting first-time contributors is usually best-effort, so a failed comment,
+label, or API call does not fail the workflow.
+
+The tradeoff is that a green check does not mean the action succeeded. When an error is swallowed, the action logs it
+and adds a warning annotation on the workflow run. Set `fail-on-error` to `true` if a greeting failure should fail the
+step.
+
 ### Skip internal contributors
 
-Internal contributors are organization members and repository collaborators.
+Internal contributors are organization members, repository owners, and repository collaborators.
 
-Set `skip-internal-contributors` to `true` and pass a `GH_PAT_READ_ORG` env variable:
+Set `skip-internal-contributors` to `true`. No personal access token is required:
 
 ```yaml
 steps:
   - uses: plbstl/first-contribution@e656984b005c62932a092cade5663634f185b705 # v4.4.0
-    env:
-      GH_PAT_READ_ORG: ${{ secrets.GH_PAT_READ_ORG }}
     with:
       skip-internal-contributors: true
       # other options...
 ```
 
-Create the token at <https://github.com/settings/tokens/new?scopes=read:org>. It only needs the `read:org` scope.
+The action checks the event payload `author_association`, then looks up the issue or pull request, organization
+membership, and repository permission with the workflow token.
+
+If `GH_PAT_READ_ORG` is set, that token is used for the API lookups instead. Existing workflows that pass this variable
+keep working. A token that can read organization membership is still useful when members keep their membership private:
+the webhook payload and the default workflow token may report those users as `CONTRIBUTOR` rather than `MEMBER`.
+
+If a permission error such as `403` prevents the check from completing, the action does not abort. It adds a warning
+annotation and continues without skipping the contributor. On public repositories, repository permission `read` is not
+treated as internal, because GitHub also returns `read` for users who are not collaborators.
 
 ## Security
 

@@ -46,10 +46,14 @@ inputs:
       - (default): Issues and pull requests are tracked separately. The Action triggers for a user's first issue AND their first pull request.
       - `once`: The Action triggers only on the user's very first contribution to the repository, whether it's an issue OR a pull request.
   fail-on-error:
-    description: Fail the workflow step if an error occurs.
+    description: >
+      Fail the workflow step if an error occurs. Defaults to false so a greeting failure does not fail the workflow.
+      When false, swallowed errors are reported as a warning annotation on the workflow run.
     default: 'false'
   skip-internal-contributors:
-    description: Skip users with MEMBER, OWNER, or COLLABORATOR association.
+    description: >
+      Skip users with MEMBER, OWNER, or COLLABORATOR association. Works with the workflow token. Optionally set
+      GH_PAT_READ_ORG to a token that can read private organization membership.
     default: 'false'
 
 outputs:

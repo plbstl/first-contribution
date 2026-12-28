@@ -38,6 +38,7 @@ export const octokit = getOctokit_mock()
 
 // Spy on and mock the GitHub Actions core library
 export const core_error_spy_mock = vitest.spyOn(core, 'error').mockReturnValue()
+export const core_warning_spy_mock = vitest.spyOn(core, 'warning').mockReturnValue()
 export const core_setFailed_spy_mock = vitest.spyOn(core, 'setFailed').mockReturnValue()
 export const core_setOutput_spy_mock = vitest.spyOn(core, 'setOutput').mockReturnValue()
 export const core_getBooleanInput_spy = vitest.spyOn(core, 'getBooleanInput').mockImplementation(name => {
