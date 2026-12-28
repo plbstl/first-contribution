@@ -103,12 +103,13 @@ That's all you need.
 
 ### Outputs
 
-| Output        | Description                  |
-| ------------- | ---------------------------- |
-| `type`        | `issue` or `pr`              |
-| `number`      | Issue or PR number           |
-| `username`    | Contributor's username       |
-| `comment-url` | URL of the published comment |
+| Output        | Description                                                                 |
+| ------------- | --------------------------------------------------------------------------- |
+| `type`        | `issue` or `pr`                                                             |
+| `number`      | Issue or PR number                                                          |
+| `username`    | Contributor's username                                                      |
+| `comment-url` | URL of the published comment                                                |
+| `error`       | Error message when the action did not complete and `fail-on-error` is false |
 
 ## Examples
 
@@ -200,9 +201,10 @@ jobs:
 `fail-on-error` defaults to `false`. Greeting first-time contributors is usually best-effort, so a failed comment,
 label, or API call does not fail the workflow.
 
-The tradeoff is that a green check does not mean the action succeeded. When an error is swallowed, the action logs it
-and adds a warning annotation on the workflow run. Set `fail-on-error` to `true` if a greeting failure should fail the
-step.
+The tradeoff is that a green check does not mean the action succeeded. `core.error()` already records the failure in the
+step log. When an error is swallowed, the action also writes a job summary on the workflow run page and sets the `error`
+output so later steps can check it. Set `fail-on-error` to `true` if a greeting failure should fail the step. If
+`GH_PAT_READ_ORG` is configured and GitHub rejects it, `fail-on-error: true` still fails the step.
 
 ### Skip internal contributors
 
@@ -218,16 +220,28 @@ steps:
       # other options...
 ```
 
-The action checks the event payload `author_association`, then looks up the issue or pull request, organization
-membership, and repository permission with the workflow token.
+The action first uses the event payload `author_association`. When that field is already present, it does not fetch the
+issue or pull request again. Organization membership is then checked with the workflow token, or with `GH_PAT_READ_ORG`
+when that variable is set. The workflow token needs permission to read the issue or pull request only when
+`author_association` is missing. A typical welcome workflow that grants `issues: write` and `pull-requests: write` can
+do that lookup.
 
-If `GH_PAT_READ_ORG` is set, that token is used for the API lookups instead. Existing workflows that pass this variable
-keep working. A token that can read organization membership is still useful when members keep their membership private:
-the webhook payload and the default workflow token may report those users as `CONTRIBUTOR` rather than `MEMBER`.
+`GET /repos/{owner}/{repo}/collaborators/{username}` requires push access. A welcome workflow that only grants issue and
+pull-request write usually cannot call it, so the no-PAT path relies on `author_association` for collaborators and does
+not warn on every ordinary external contributor.
 
-If a permission error such as `403` prevents the check from completing, the action does not abort. It adds a warning
-annotation and continues without skipping the contributor. On public repositories, repository permission `read` is not
-treated as internal, because GitHub also returns `read` for users who are not collaborators.
+If `GH_PAT_READ_ORG` is set, existing workflows keep working. That token is used for organization membership. Repository
+lookups, including the collaborator check, use the workflow token so a `read:org`-only PAT does not have to read a
+private repository. The collaborator check still treats any collaborator as internal. If that endpoint is unavailable,
+the action falls back to repository permission and `role_name`, which keeps triage and maintain roles visible.
+`permission` maps triage to `read` and maintain to `write`.
+
+A token that can read organization membership is still useful when members keep their membership private: the webhook
+payload and the default workflow token may report those users as `CONTRIBUTOR` rather than `MEMBER`.
+
+If a configured `GH_PAT_READ_ORG` is rejected and `fail-on-error` is `true`, the step fails. With the default
+`fail-on-error: false`, the action reports the rejected token in the job summary and `error` output, then continues
+without skipping the contributor.
 
 ## Security
 

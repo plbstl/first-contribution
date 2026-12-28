@@ -48,7 +48,7 @@ inputs:
   fail-on-error:
     description: >
       Fail the workflow step if an error occurs. Defaults to false so a greeting failure does not fail the workflow.
-      When false, swallowed errors are reported as a warning annotation on the workflow run.
+      When false, swallowed errors are written to the job summary and the error output.
     default: 'false'
   skip-internal-contributors:
     description: >
@@ -65,6 +65,8 @@ outputs:
     description: GitHub username of the contributor.
   comment-url:
     description: URL of the posted comment.
+  error:
+    description: Error message when the action did not complete and fail-on-error is false.
 
 runs:
   using: node24

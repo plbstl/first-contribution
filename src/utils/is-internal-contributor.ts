@@ -2,41 +2,48 @@ import * as core from '@actions/core'
 import type { getOctokit } from '@actions/github'
 
 const INTERNAL_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
-const WRITE_PERMISSIONS = new Set(['admin', 'maintain', 'write'])
+const COLLABORATOR_ROLE_NAMES = new Set(['admin', 'maintain', 'write', 'triage'])
+
+type Octokit = ReturnType<typeof getOctokit>
 
 /**
  * Checks if an issue or pull request author is an org member, repository
  * owner, or collaborator.
  *
- * Uses the event payload `author_association` first, then GitHub API lookups.
- * Permission errors (401/403) are treated as an incomplete check: the function
- * warns and returns `false` so the greeting can continue.
+ * The webhook `author_association` is used first and skips extra API calls
+ * when it already identifies an internal contributor. Organization membership
+ * uses `org_octokit` (`GH_PAT_READ_ORG` when set). Repository lookups use
+ * `repo_octokit` (the workflow token).
  *
- * @param octokit A GitHub Octokit client.
  * @param opts {@link IsInternalContributorOpts}
  */
-export async function is_internal_contributor(
-  octokit: ReturnType<typeof getOctokit>,
-  opts: IsInternalContributorOpts
-): Promise<boolean> {
-  const { author, owner, repo, issue_number, author_association } = opts
+export async function is_internal_contributor(opts: IsInternalContributorOpts): Promise<boolean> {
+  const { author, owner, repo, issue_number, author_association, repo_octokit, org_octokit, using_pat } = opts
 
   if (is_internal_association(author_association)) {
     core.info(`@${author} has author_association \`${String(author_association)}\`.`)
     return true
   }
 
-  const api_association = await read_author_association(octokit, { author, owner, repo, issue_number })
-  if (is_internal_association(api_association)) {
-    core.info(`@${author} has author_association \`${String(api_association)}\` from the GitHub API.`)
+  // The payload already includes author_association on issues and pull requests.
+  // Only fetch the issue when that field is missing.
+  if (author_association === undefined) {
+    const api_association = await read_author_association(repo_octokit, { author, owner, repo, issue_number })
+    if (is_internal_association(api_association)) {
+      core.info(`@${author} has author_association \`${String(api_association)}\` from the GitHub API.`)
+      return true
+    }
+  }
+
+  if (await is_org_member(org_octokit, { author, owner, using_pat })) {
     return true
   }
 
-  if (await is_org_member(octokit, { author, owner })) {
-    return true
-  }
-
-  if (await has_write_permission(octokit, { author, owner, repo })) {
+  // Collaborator API checks need repository access the default workflow token
+  // often does not have. With a PAT, keep the previous any-collaborator coverage.
+  // Without a PAT, COLLABORATOR association from the payload is the lookup that
+  // works on a typical issues/pull-requests welcome workflow.
+  if (using_pat && (await is_repo_collaborator(repo_octokit, { author, owner, repo }))) {
     return true
   }
 
@@ -51,10 +58,16 @@ interface IsInternalContributorOpts {
   author_association?: string
   /** Issue or pull request number from the webhook payload. */
   issue_number: number
+  /** Octokit client for organization membership. Uses `GH_PAT_READ_ORG` when set. */
+  org_octokit: Octokit
   /** Name of the repository owner or organization. */
   owner: string
   /** Name of the repository. */
   repo: string
+  /** Octokit client for repository lookups. Always the workflow token. */
+  repo_octokit: Octokit
+  /** Whether `GH_PAT_READ_ORG` is configured. */
+  using_pat: boolean
 }
 
 function is_internal_association(association: string | undefined): boolean {
@@ -68,15 +81,8 @@ function get_status(err: unknown): number | undefined {
   return undefined
 }
 
-function warn_incomplete_check(author: string, detail: string): void {
-  core.warning(
-    `Could not complete the internal-contributor check for @${author}. Continuing without skipping this contributor. ${detail}`,
-    { title: 'first-contribution internal-contributor check incomplete' }
-  )
-}
-
 async function read_author_association(
-  octokit: ReturnType<typeof getOctokit>,
+  octokit: Octokit,
   opts: { author: string; issue_number: number; owner: string; repo: string }
 ): Promise<string | undefined> {
   const { author, issue_number, owner, repo } = opts
@@ -94,10 +100,7 @@ async function read_author_association(
     const status = get_status(err)
     core.info(`Issue lookup returned status: ${String(status)}`)
     if (status === 401 || status === 403 || status === 404) {
-      warn_incomplete_check(
-        author,
-        `Issue lookup returned ${String(status)}. Falling back to organization membership and repository permission checks.`
-      )
+      core.info('Issue lookup was not available. Continuing with organization membership.')
       return undefined
     }
     throw err
@@ -105,10 +108,10 @@ async function read_author_association(
 }
 
 async function is_org_member(
-  octokit: ReturnType<typeof getOctokit>,
-  opts: { author: string; owner: string }
+  octokit: Octokit,
+  opts: { author: string; owner: string; using_pat: boolean }
 ): Promise<boolean> {
-  const { author, owner } = opts
+  const { author, owner, using_pat } = opts
   core.info(`Checking if @${author} is an org member of \`${owner}\`.`)
 
   try {
@@ -121,15 +124,19 @@ async function is_org_member(
   } catch (err) {
     const status = get_status(err)
     core.info(`Org membership check returned status: ${String(status)}`)
-    // 404: not a member, or membership is not visible to this token.
+    // 404: not a member, not an organization, or membership is not visible.
     // 302: the token is not recognized as an organization member.
     if (status === 404 || status === 302) {
       core.info(`@${author} is NOT a visible member of \`${owner}\`.`)
       return false
     }
+    // A configured PAT that GitHub rejects must surface to the caller so
+    // fail-on-error can fail the step.
+    if (using_pat && status === 401) {
+      throw err
+    }
     if (status === 401 || status === 403) {
-      warn_incomplete_check(
-        author,
+      core.info(
         `Organization membership check returned ${String(status)}. Private org members may be missed without a token that can read organization membership.`
       )
       return false
@@ -138,12 +145,42 @@ async function is_org_member(
   }
 }
 
-async function has_write_permission(
-  octokit: ReturnType<typeof getOctokit>,
+async function is_repo_collaborator(
+  octokit: Octokit,
   opts: { author: string; owner: string; repo: string }
 ): Promise<boolean> {
   const { author, owner, repo } = opts
-  core.info(`Checking repository permission for @${author} in \`${owner}/${repo}\`.`)
+  core.info(`Checking if @${author} is a collaborator in \`${owner}/${repo}\`.`)
+
+  try {
+    await octokit.rest.repos.checkCollaborator({
+      owner,
+      repo,
+      username: author
+    })
+    core.info(`@${author} IS a collaborator in \`${owner}/${repo}\`.`)
+    return true
+  } catch (err) {
+    const status = get_status(err)
+    core.info(`Collaborator check returned status: ${String(status)}`)
+    if (status === 404) {
+      core.info(`@${author} is NOT a collaborator in \`${owner}/${repo}\`.`)
+      return false
+    }
+    if (status !== 401 && status !== 403) {
+      throw err
+    }
+    core.info('Collaborator check was not available. Falling back to repository permission and role_name.')
+  }
+
+  return await has_collaborator_role(octokit, { author, owner, repo })
+}
+
+async function has_collaborator_role(
+  octokit: Octokit,
+  opts: { author: string; owner: string; repo: string }
+): Promise<boolean> {
+  const { author, owner, repo } = opts
 
   try {
     const { data } = await octokit.rest.repos.getCollaboratorPermissionLevel({
@@ -151,21 +188,31 @@ async function has_write_permission(
       repo,
       username: author
     })
-    core.info(`Repository permission for @${author}: ${data.permission}`)
-    // `read` is not treated as internal: on public repositories GitHub also
-    // returns `read` for users who are not collaborators.
-    return WRITE_PERMISSIONS.has(data.permission)
+    core.info(`Repository permission for @${author}: ${data.permission}; role_name: ${data.role_name}`)
+
+    // `permission` maps triage to read and maintain to write, so role_name is
+    // the reliable signal for those collaborator roles.
+    if (COLLABORATOR_ROLE_NAMES.has(data.role_name) || data.permission === 'admin' || data.permission === 'write') {
+      return true
+    }
+
+    if (data.role_name === 'read' || data.permission === 'read') {
+      // On public repositories GitHub also returns read for non-collaborators.
+      const repository = await octokit.rest.repos.get({ owner, repo })
+      if (repository.data.private) {
+        core.info(`@${author} has read access on a private repository.`)
+        return true
+      }
+      return false
+    }
+
+    // Custom repository roles are collaborator grants.
+    return data.role_name !== '' && data.role_name !== 'none'
   } catch (err) {
     const status = get_status(err)
     core.info(`Collaborator permission check returned status: ${String(status)}`)
-    if (status === 404) {
-      return false
-    }
-    if (status === 401 || status === 403) {
-      warn_incomplete_check(
-        author,
-        `Collaborator permission check returned ${String(status)}. The workflow token needs push access for this lookup; author_association was used as the fallback.`
-      )
+    if (status === 401 || status === 403 || status === 404) {
+      core.info('Repository permission lookup was not available. Relying on author_association.')
       return false
     }
     throw err

@@ -15,6 +15,7 @@ import {
   core_getInput_spy_mock,
   core_setFailed_spy_mock,
   core_setOutput_spy_mock,
+  core_summary_write_spy,
   core_warning_spy_mock,
   is_first_time_contributor_spy,
   is_internal_contributor_spy,
@@ -25,8 +26,8 @@ import {
 import {
   getOctokit_mock,
   github_context_mock,
+  octokit_checkCollaborator,
   octokit_checkMembershipForUser,
-  octokit_getCollaboratorPermissionLevel,
   octokit_issues_get_mock,
   octokit_listCommits_mock,
   octokit_listForRepo_mock,
@@ -62,6 +63,11 @@ describe('action', () => {
     await main.run()
 
     expect(is_internal_contributor_spy).toHaveBeenCalled()
+    expect(octokit_issues_get_mock).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      issue_number: 456
+    })
     expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith({
       org: 'owner',
       username: 'ghosty'
@@ -84,7 +90,10 @@ describe('action', () => {
     await main.run()
 
     expect(is_internal_contributor_spy).toHaveBeenCalled()
+    expect(octokit_issues_get_mock).not.toHaveBeenCalled()
     expect(octokit_checkMembershipForUser).not.toHaveBeenCalled()
+    expect(octokit_checkCollaborator).not.toHaveBeenCalled()
+    expect(core_warning_spy_mock).not.toHaveBeenCalled()
     expect(is_first_time_contributor_spy).not.toHaveBeenCalled()
     expect(getOctokit_mock).toHaveBeenCalledOnce()
     expect(run_spy).toHaveResolvedWith(false)
@@ -94,12 +103,13 @@ describe('action', () => {
     // Supported event
     github_context_mock.eventName = 'issues'
     github_context_mock.payload.action = 'opened'
-    github_context_mock.payload.pull_request = { number: 789, user: { login: 'ghosty' } }
-    // skip-internal-contributors= true
-    core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
-    octokit_issues_get_mock.mockResolvedValue({ data: { author_association: 'NONE' } })
+    github_context_mock.payload.issue = {
+      number: 789,
+      user: { login: 'ghosty' },
+      author_association: 'FIRST_TIME_CONTRIBUTOR'
+    }
     octokit_checkMembershipForUser.mockImplementation(not_a_collaborator)
-    octokit_getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: 'read' } })
+    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
     octokit_listCommits_mock.mockResolvedValue({ data: [] })
     octokit_listForRepo_mock.mockReturnValue({ data: [{}, {}] })
 
@@ -179,14 +189,15 @@ describe('action', () => {
     // Supported event
     github_context_mock.eventName = 'pull_request_target'
     github_context_mock.payload.action = 'opened'
-    github_context_mock.payload.pull_request = { number: 456, user: { login: 'ghosty' } }
-    // remove PAT env
     vitest.unstubAllEnvs()
     // skip internal contributors
     core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
-    octokit_issues_get_mock.mockResolvedValue({ data: { author_association: 'FIRST_TIME_CONTRIBUTOR' } })
+    github_context_mock.payload.pull_request = {
+      number: 456,
+      user: { login: 'ghosty' },
+      author_association: 'FIRST_TIME_CONTRIBUTOR'
+    }
     octokit_checkMembershipForUser.mockImplementation(not_a_collaborator)
-    octokit_getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: 'read' } })
     octokit_listCommits_mock.mockResolvedValue({ data: [] })
     octokit_listForRepo_mock.mockReturnValue({ data: [{ pull_request: {} }] })
 
@@ -194,16 +205,9 @@ describe('action', () => {
 
     expect(is_internal_contributor_spy).toHaveBeenCalled()
     expect(getOctokit_mock).toHaveBeenCalledOnce()
-    expect(octokit_issues_get_mock).toHaveBeenCalledExactlyOnceWith({
-      owner: 'owner',
-      repo: 'repo',
-      issue_number: 456
-    })
-    expect(octokit_getCollaboratorPermissionLevel).toHaveBeenCalledExactlyOnceWith({
-      owner: 'owner',
-      repo: 'repo',
-      username: 'ghosty'
-    })
+    expect(octokit_issues_get_mock).not.toHaveBeenCalled()
+    expect(octokit_checkCollaborator).not.toHaveBeenCalled()
+    expect(core_warning_spy_mock).not.toHaveBeenCalled()
     expect(is_first_time_contributor_spy).toHaveBeenCalled()
     expect(run_spy).toHaveResolvedWith(false)
   })
@@ -211,13 +215,16 @@ describe('action', () => {
   it('uses GH_PAT_READ_ORG for internal-contributor lookups when it is set', async () => {
     github_context_mock.eventName = 'issues'
     github_context_mock.payload.action = 'opened'
-    github_context_mock.payload.issue = { number: 123, user: { login: 'ghosty' } }
     core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
     core_getInput_spy_mock.mockImplementation(name => (name === 'token' ? 'workflow-token' : ''))
     vitest.stubEnv('GH_PAT_READ_ORG', 'pat-token')
-    octokit_issues_get_mock.mockResolvedValue({ data: { author_association: 'NONE' } })
+    github_context_mock.payload.issue = {
+      number: 123,
+      user: { login: 'ghosty' },
+      author_association: 'NONE'
+    }
     octokit_checkMembershipForUser.mockImplementation(not_a_collaborator)
-    octokit_getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: 'none' } })
+    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
     octokit_listCommits_mock.mockResolvedValue({ data: [] })
     octokit_listForRepo_mock.mockReturnValue({ data: [{}] })
 
@@ -225,27 +232,55 @@ describe('action', () => {
 
     expect(getOctokit_mock).toHaveBeenCalledWith('workflow-token')
     expect(getOctokit_mock).toHaveBeenCalledWith('pat-token')
+    expect(octokit_issues_get_mock).not.toHaveBeenCalled()
     expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith({
       org: 'owner',
+      username: 'ghosty'
+    })
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
       username: 'ghosty'
     })
     expect(run_spy).toHaveResolvedWith(false)
   })
 
-  it('continues greeting when the internal-contributor permission check returns 403', async () => {
+  it('fails when GH_PAT_READ_ORG is rejected and fail-on-error is true', async () => {
     github_context_mock.eventName = 'issues'
     github_context_mock.payload.action = 'opened'
     github_context_mock.payload.issue = {
       number: 123,
       user: { login: 'ghosty' },
-      author_association: 'FIRST_TIME_CONTRIBUTOR'
+      author_association: 'NONE'
+    }
+    core_getBooleanInput_spy.mockImplementation(
+      name => name === 'skip-internal-contributors' || name === 'fail-on-error'
+    )
+    octokit_checkMembershipForUser.mockImplementation(() => {
+      const err = new Error('Bad credentials') as Error & { status: number }
+      err.status = 401
+      throw err
+    })
+
+    await main.run()
+
+    expect(core_setFailed_spy_mock).toHaveBeenCalledExactlyOnceWith('Bad credentials')
+    expect(is_first_time_contributor_spy).not.toHaveBeenCalled()
+    expect(run_spy).toHaveResolvedWith(true)
+  })
+
+  it('continues greeting and reports a rejected PAT when fail-on-error is false', async () => {
+    github_context_mock.eventName = 'issues'
+    github_context_mock.payload.action = 'opened'
+    github_context_mock.payload.issue = {
+      number: 123,
+      user: { login: 'ghosty' },
+      author_association: 'NONE'
     }
     core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
-    octokit_issues_get_mock.mockResolvedValue({ data: { author_association: 'FIRST_TIME_CONTRIBUTOR' } })
-    octokit_checkMembershipForUser.mockImplementation(not_a_collaborator)
-    octokit_getCollaboratorPermissionLevel.mockImplementation(() => {
-      const err = new Error('Must have push access to view collaborator permission.') as Error & { status: number }
-      err.status = 403
+    octokit_checkMembershipForUser.mockImplementation(() => {
+      const err = new Error('Bad credentials') as Error & { status: number }
+      err.status = 401
       throw err
     })
     octokit_listCommits_mock.mockResolvedValue({ data: [] })
@@ -253,12 +288,12 @@ describe('action', () => {
 
     await main.run()
 
-    expect(core_warning_spy_mock).toHaveBeenCalledWith(
-      expect.stringContaining('Collaborator permission check returned 403'),
-      expect.objectContaining({ title: 'first-contribution internal-contributor check incomplete' })
-    )
-    expect(is_first_time_contributor_spy).toHaveBeenCalled()
     expect(core_setFailed_spy_mock).not.toHaveBeenCalled()
+    expect(core_error_spy_mock).toHaveBeenCalledWith(expect.stringContaining('GH_PAT_READ_ORG was rejected'))
+    expect(core_setOutput_spy_mock).toHaveBeenCalledWith('error', expect.stringContaining('Bad credentials'))
+    expect(core_summary_write_spy).toHaveBeenCalled()
+    expect(core_warning_spy_mock).not.toHaveBeenCalled()
+    expect(is_first_time_contributor_spy).toHaveBeenCalled()
     expect(run_spy).toHaveResolvedWith(false)
   })
 
@@ -288,14 +323,13 @@ describe('action', () => {
 
       expect(core_setFailed_spy_mock).not.toHaveBeenCalled()
       expect(core_error_spy_mock).toHaveBeenCalledExactlyOnceWith(error.message)
-      expect(core_warning_spy_mock).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining('fail-on-error is false'),
-        expect.objectContaining({ title: 'first-contribution error swallowed' })
-      )
+      expect(core_setOutput_spy_mock).toHaveBeenCalledWith('error', error.message)
+      expect(core_summary_write_spy).toHaveBeenCalled()
+      expect(core_warning_spy_mock).not.toHaveBeenCalled()
       expect(run_spy).toHaveResolvedWith(true)
     })
 
-    it('emits a warning annotation for swallowed authentication errors', async () => {
+    it('writes a job summary for swallowed authentication errors', async () => {
       core_getBooleanInput_spy.mockReturnValue(false)
       is_supported_event_spy.mockImplementation(() => {
         throw new Error('Bad credentials')
@@ -304,10 +338,10 @@ describe('action', () => {
       await main.run()
 
       expect(core_setFailed_spy_mock).not.toHaveBeenCalled()
-      expect(core_warning_spy_mock).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining('Bad credentials'),
-        expect.objectContaining({ title: 'first-contribution error swallowed' })
-      )
+      expect(core_error_spy_mock).toHaveBeenCalledExactlyOnceWith('Bad credentials')
+      expect(core_setOutput_spy_mock).toHaveBeenCalledWith('error', 'Bad credentials')
+      expect(core_summary_write_spy).toHaveBeenCalled()
+      expect(core_warning_spy_mock).not.toHaveBeenCalled()
       expect(run_spy).toHaveResolvedWith(true)
     })
 
@@ -321,10 +355,9 @@ describe('action', () => {
       await main.run()
 
       expect(core_error_spy_mock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('234'))
-      expect(core_warning_spy_mock).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining('234'),
-        expect.objectContaining({ title: 'first-contribution error swallowed' })
-      )
+      expect(core_setOutput_spy_mock).toHaveBeenCalledWith('error', expect.stringContaining('234'))
+      expect(core_summary_write_spy).toHaveBeenCalled()
+      expect(core_warning_spy_mock).not.toHaveBeenCalled()
       expect(run_spy).toHaveResolvedWith(true)
     })
   })

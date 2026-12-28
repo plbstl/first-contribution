@@ -56,27 +56,49 @@ export async function run(): Promise<ErrorOccurred> {
     const should_skip = core.getBooleanInput('skip-internal-contributors')
     if (should_skip) {
       const pat_token = process.env['GH_PAT_READ_ORG']
-      // Existing workflows may still pass GH_PAT_READ_ORG. Prefer it when set
-      // so private org membership checks keep working. Otherwise use the
-      // workflow token from the `token` input.
-      const lookup_octokit = pat_token ? github.getOctokit(pat_token) : octokit
-      if (pat_token) {
-        core.info('Using `GH_PAT_READ_ORG` for the internal-contributor check.')
+      const using_pat = Boolean(pat_token)
+      // Organization membership can use GH_PAT_READ_ORG. Repository lookups use
+      // the workflow token, which can read this repository even when the PAT is
+      // limited to read:org.
+      const org_octokit = pat_token ? github.getOctokit(pat_token) : octokit
+      if (using_pat) {
+        core.info('Using `GH_PAT_READ_ORG` for organization membership checks.')
       } else {
         core.info(
           '`GH_PAT_READ_ORG` is not set. Checking internal contributors with `author_association` and the workflow token.'
         )
       }
 
-      const is_internal = await is_internal_contributor(lookup_octokit, {
-        author,
-        owner,
-        repo,
-        issue_number: issue_or_pull_request.number,
-        ...(issue_or_pull_request.author_association !== undefined
-          ? { author_association: issue_or_pull_request.author_association }
-          : {})
-      })
+      let is_internal = false
+      try {
+        is_internal = await is_internal_contributor({
+          author,
+          owner,
+          repo,
+          issue_number: issue_or_pull_request.number,
+          repo_octokit: octokit,
+          org_octokit,
+          using_pat,
+          ...(issue_or_pull_request.author_association !== undefined
+            ? { author_association: issue_or_pull_request.author_association }
+            : {})
+        })
+      } catch (error) {
+        const status = get_http_status(error)
+        if (using_pat && status === 401) {
+          const fail_on_error = core.getBooleanInput('fail-on-error')
+          const message = error instanceof Error ? error.message : 'Bad credentials'
+          if (fail_on_error) {
+            throw error
+          }
+          await report_continued_error(
+            `GH_PAT_READ_ORG was rejected (${message}). Continuing without skipping internal contributors.`
+          )
+        } else {
+          throw error
+        }
+      }
+
       if (is_internal) {
         core.info(`@${author} is an internal contributor. Exiting..`)
         return false
@@ -160,15 +182,36 @@ export async function run(): Promise<ErrorOccurred> {
     if (fail_on_error) {
       core.setFailed(message)
     } else {
-      // Keep the step successful so greeting failures do not fail the workflow,
-      // but surface the swallowed error on the run as a warning annotation.
-      core.error(message)
-      core.warning(
-        `first-contribution did not complete. The workflow continued because fail-on-error is false. Set fail-on-error to true if this step should fail. Error: ${message}`,
-        { title: 'first-contribution error swallowed' }
-      )
+      // Keep the step successful so greeting failures do not fail the workflow.
+      // core.error() already annotates the run; the job summary and `error`
+      // output make the swallowed failure visible on the run page.
+      await report_continued_error(message)
     }
     return true
+  }
+}
+
+function get_http_status(err: unknown): number | undefined {
+  if (typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number') {
+    return err.status
+  }
+  return undefined
+}
+
+async function report_continued_error(message: string): Promise<void> {
+  core.error(message)
+  core.setOutput('error', message)
+  try {
+    await core.summary
+      .addHeading('first-contribution did not complete', 2)
+      .addRaw('The workflow continued because `fail-on-error` is `false`. ')
+      .addRaw('A green check does not mean the action succeeded.\n\n')
+      .addRaw(`**Error:** ${message}\n\n`)
+      .addRaw('Set `fail-on-error` to `true` if this step should fail.\n')
+      .write()
+  } catch (summary_error) {
+    const summary_message = summary_error instanceof Error ? summary_error.message : String(summary_error)
+    core.info(`Could not write job summary: ${summary_message}`)
   }
 }
 
