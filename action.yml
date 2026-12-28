@@ -52,8 +52,8 @@ inputs:
     default: 'false'
   skip-internal-contributors:
     description: >
-      Skip users with MEMBER, OWNER, or COLLABORATOR association. Works with the workflow token. Optionally set
-      GH_PAT_READ_ORG to a token that can read private organization membership.
+      Skip users with MEMBER, OWNER, or COLLABORATOR association. Collaborators are detected with the workflow token.
+      Optionally set GH_PAT_READ_ORG to a token that can read organization membership.
     default: 'false'
 
 outputs:

@@ -11,9 +11,10 @@ type Octokit = ReturnType<typeof getOctokit>
  * owner, or collaborator.
  *
  * The webhook `author_association` is used first and skips extra API calls
- * when it already identifies an internal contributor. Organization membership
- * uses `org_octokit` (`GH_PAT_READ_ORG` when set). Repository lookups use
- * `repo_octokit` (the workflow token).
+ * when it already identifies an internal contributor. Collaborator checks use
+ * `repo_octokit` (the workflow token), which has metadata read. Organization
+ * membership uses `org_octokit` (`GH_PAT_READ_ORG` when set, otherwise the
+ * `token` input, which may be a custom token with Members read).
  *
  * @param opts {@link IsInternalContributorOpts}
  */
@@ -35,15 +36,13 @@ export async function is_internal_contributor(opts: IsInternalContributorOpts): 
     }
   }
 
-  if (await is_org_member(org_octokit, { author, owner, using_pat })) {
+  // Collaborator endpoints need metadata read, which the default GITHUB_TOKEN
+  // always has. Check this before organization membership.
+  if (await is_repo_collaborator(repo_octokit, { author, owner, repo })) {
     return true
   }
 
-  // Collaborator API checks need repository access the default workflow token
-  // often does not have. With a PAT, keep the previous any-collaborator coverage.
-  // Without a PAT, COLLABORATOR association from the payload is the lookup that
-  // works on a typical issues/pull-requests welcome workflow.
-  if (using_pat && (await is_repo_collaborator(repo_octokit, { author, owner, repo }))) {
+  if (await is_org_member(org_octokit, { author, owner, using_pat })) {
     return true
   }
 
@@ -136,6 +135,8 @@ async function is_org_member(
       throw err
     }
     if (status === 401 || status === 403) {
+      // Default GITHUB_TOKEN cannot be granted Members read. A custom token
+      // input with that permission can succeed. Do not warn on this path.
       core.info(
         `Organization membership check returned ${String(status)}. Private org members may be missed without a token that can read organization membership.`
       )

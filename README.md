@@ -221,23 +221,21 @@ steps:
 ```
 
 The action first uses the event payload `author_association`. When that field is already present, it does not fetch the
-issue or pull request again. Organization membership is then checked with the workflow token, or with `GH_PAT_READ_ORG`
-when that variable is set. The workflow token needs permission to read the issue or pull request only when
-`author_association` is missing. A typical welcome workflow that grants `issues: write` and `pull-requests: write` can
-do that lookup.
+issue or pull request again. It then checks whether the author is a repository collaborator with the `token` input.
+GitHub lists `GET /repos/{owner}/{repo}/collaborators/{username}` and
+`GET /repos/{owner}/{repo}/collaborators/{username}/permission` under repository Metadata read, and the default
+`GITHUB_TOKEN` always has metadata read. The collaborator check treats any collaborator as internal. If that endpoint is
+unavailable, the action falls back to repository permission and `role_name`, which keeps triage and maintain roles
+visible. `permission` maps triage to `read` and maintain to `write`.
 
-`GET /repos/{owner}/{repo}/collaborators/{username}` requires push access. A welcome workflow that only grants issue and
-pull-request write usually cannot call it, so the no-PAT path relies on `author_association` for collaborators and does
-not warn on every ordinary external contributor.
-
-If `GH_PAT_READ_ORG` is set, existing workflows keep working. That token is used for organization membership. Repository
-lookups, including the collaborator check, use the workflow token so a `read:org`-only PAT does not have to read a
-private repository. The collaborator check still treats any collaborator as internal. If that endpoint is unavailable,
-the action falls back to repository permission and `role_name`, which keeps triage and maintain roles visible.
-`permission` maps triage to `read` and maintain to `write`.
+Organization membership uses `GET /orgs/{org}/members/{username}`, which GitHub lists under organization Members read.
+The default `GITHUB_TOKEN` cannot be granted that permission. If `GH_PAT_READ_ORG` is set, that token is used for the
+membership check. If it is not set, the action still tries the `token` input, so a custom token such as a GitHub App
+token with Members read can detect organization members. When that lookup is unavailable, the action continues without a
+warning annotation.
 
 A token that can read organization membership is still useful when members keep their membership private: the webhook
-payload and the default workflow token may report those users as `CONTRIBUTOR` rather than `MEMBER`.
+payload may report those users as `CONTRIBUTOR` rather than `MEMBER`.
 
 If a configured `GH_PAT_READ_ORG` is rejected and `fail-on-error` is `true`, the step fails. With the default
 `fail-on-error: false`, the action reports the rejected token in the job summary and `error` output, then continues

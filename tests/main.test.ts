@@ -15,6 +15,7 @@ import {
   core_getInput_spy_mock,
   core_setFailed_spy_mock,
   core_setOutput_spy_mock,
+  core_summary_heading_spy,
   core_summary_write_spy,
   core_warning_spy_mock,
   is_first_time_contributor_spy,
@@ -58,6 +59,7 @@ describe('action', () => {
     // skip-internal-contributors= true
     core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
     octokit_issues_get_mock.mockResolvedValue({ data: { author_association: 'NONE' } })
+    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
     octokit_checkMembershipForUser.mockReturnValue({ status: 204 })
 
     await main.run()
@@ -67,6 +69,11 @@ describe('action', () => {
       owner: 'owner',
       repo: 'repo',
       issue_number: 456
+    })
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      username: 'ghosty'
     })
     expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith({
       org: 'owner',
@@ -197,7 +204,12 @@ describe('action', () => {
       user: { login: 'ghosty' },
       author_association: 'FIRST_TIME_CONTRIBUTOR'
     }
-    octokit_checkMembershipForUser.mockImplementation(not_a_collaborator)
+    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
+    octokit_checkMembershipForUser.mockImplementation(() => {
+      const err = new Error('Resource not accessible by integration') as Error & { status: number }
+      err.status = 403
+      throw err
+    })
     octokit_listCommits_mock.mockResolvedValue({ data: [] })
     octokit_listForRepo_mock.mockReturnValue({ data: [{ pull_request: {} }] })
 
@@ -206,7 +218,11 @@ describe('action', () => {
     expect(is_internal_contributor_spy).toHaveBeenCalled()
     expect(getOctokit_mock).toHaveBeenCalledOnce()
     expect(octokit_issues_get_mock).not.toHaveBeenCalled()
-    expect(octokit_checkCollaborator).not.toHaveBeenCalled()
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      username: 'ghosty'
+    })
     expect(core_warning_spy_mock).not.toHaveBeenCalled()
     expect(is_first_time_contributor_spy).toHaveBeenCalled()
     expect(run_spy).toHaveResolvedWith(false)
@@ -256,6 +272,7 @@ describe('action', () => {
     core_getBooleanInput_spy.mockImplementation(
       name => name === 'skip-internal-contributors' || name === 'fail-on-error'
     )
+    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
     octokit_checkMembershipForUser.mockImplementation(() => {
       const err = new Error('Bad credentials') as Error & { status: number }
       err.status = 401
@@ -278,6 +295,7 @@ describe('action', () => {
       author_association: 'NONE'
     }
     core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
+    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
     octokit_checkMembershipForUser.mockImplementation(() => {
       const err = new Error('Bad credentials') as Error & { status: number }
       err.status = 401
@@ -291,6 +309,7 @@ describe('action', () => {
     expect(core_setFailed_spy_mock).not.toHaveBeenCalled()
     expect(core_error_spy_mock).toHaveBeenCalledWith(expect.stringContaining('GH_PAT_READ_ORG was rejected'))
     expect(core_setOutput_spy_mock).toHaveBeenCalledWith('error', expect.stringContaining('Bad credentials'))
+    expect(core_summary_heading_spy).toHaveBeenCalledWith('Internal-contributor check could not use GH_PAT_READ_ORG', 2)
     expect(core_summary_write_spy).toHaveBeenCalled()
     expect(core_warning_spy_mock).not.toHaveBeenCalled()
     expect(is_first_time_contributor_spy).toHaveBeenCalled()

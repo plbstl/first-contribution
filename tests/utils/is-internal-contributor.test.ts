@@ -71,8 +71,8 @@ describe('is_internal_contributor()', () => {
 
     expect(result).toBe(false)
     expect(octokit_issues_get_mock).not.toHaveBeenCalled()
-    expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith(membership_params)
     expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith(collaborator_params)
+    expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith(membership_params)
   })
 
   it('fetches author_association only when the payload omits it', async () => {
@@ -94,8 +94,8 @@ describe('is_internal_contributor()', () => {
     })
 
     expect(result).toBe(true)
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith(collaborator_params)
     expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith(membership_params)
-    expect(octokit_checkCollaborator).not.toHaveBeenCalled()
   })
 
   it('author is NOT internal contributor', async () => {
@@ -105,8 +105,8 @@ describe('is_internal_contributor()', () => {
     })
 
     expect(result).toBe(false)
-    expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith(membership_params)
     expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith(collaborator_params)
+    expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith(membership_params)
   })
 
   it('treats any collaborator as internal when a PAT is configured', async () => {
@@ -175,7 +175,22 @@ describe('is_internal_contributor()', () => {
     expect(result).toBe(false)
   })
 
-  it('does not call collaborator APIs or warn for an ordinary external contributor without a PAT', async () => {
+  it('detects collaborators through the collaborator endpoint without a PAT', async () => {
+    octokit_checkCollaborator.mockResolvedValue({ status: 204 })
+
+    const result = await is_internal_contributor({
+      ...default_opts,
+      using_pat: false,
+      author_association: 'CONTRIBUTOR'
+    })
+
+    expect(result).toBe(true)
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith(collaborator_params)
+    expect(octokit_checkMembershipForUser).not.toHaveBeenCalled()
+    expect(core_warning_spy_mock).not.toHaveBeenCalled()
+  })
+
+  it('does not warn for an ordinary external contributor without a PAT', async () => {
     const result = await is_internal_contributor({
       ...default_opts,
       using_pat: false,
@@ -184,8 +199,26 @@ describe('is_internal_contributor()', () => {
 
     expect(result).toBe(false)
     expect(octokit_issues_get_mock).not.toHaveBeenCalled()
-    expect(octokit_checkCollaborator).not.toHaveBeenCalled()
-    expect(octokit_getCollaboratorPermissionLevel).not.toHaveBeenCalled()
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith(collaborator_params)
+    expect(core_warning_spy_mock).not.toHaveBeenCalled()
+  })
+
+  it('continues without warning when the workflow token cannot read organization members', async () => {
+    octokit_checkMembershipForUser.mockImplementation(() => {
+      const err = new Error('Resource not accessible by integration') as Error & { status: number }
+      err.status = 403
+      throw err
+    })
+
+    const result = await is_internal_contributor({
+      ...default_opts,
+      using_pat: false,
+      author_association: 'FIRST_TIME_CONTRIBUTOR'
+    })
+
+    expect(result).toBe(false)
+    expect(octokit_checkCollaborator).toHaveBeenCalledExactlyOnceWith(collaborator_params)
+    expect(octokit_checkMembershipForUser).toHaveBeenCalledExactlyOnceWith(membership_params)
     expect(core_warning_spy_mock).not.toHaveBeenCalled()
   })
 

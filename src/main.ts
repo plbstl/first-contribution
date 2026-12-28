@@ -92,7 +92,8 @@ export async function run(): Promise<ErrorOccurred> {
             throw error
           }
           await report_continued_error(
-            `GH_PAT_READ_ORG was rejected (${message}). Continuing without skipping internal contributors.`
+            `GH_PAT_READ_ORG was rejected (${message}). Continuing without skipping internal contributors.`,
+            'Internal-contributor check could not use GH_PAT_READ_ORG'
           )
         } else {
           throw error
@@ -198,12 +199,12 @@ function get_http_status(err: unknown): number | undefined {
   return undefined
 }
 
-async function report_continued_error(message: string): Promise<void> {
+async function report_continued_error(message: string, heading = 'first-contribution did not complete'): Promise<void> {
   core.error(message)
   core.setOutput('error', message)
   try {
     await core.summary
-      .addHeading('first-contribution did not complete', 2)
+      .addHeading(heading, 2)
       .addRaw('The workflow continued because `fail-on-error` is `false`. ')
       .addRaw('A green check does not mean the action succeeded.\n\n')
       .addRaw(`**Error:** ${message}\n\n`)
