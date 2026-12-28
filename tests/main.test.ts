@@ -261,7 +261,7 @@ describe('action', () => {
     expect(run_spy).toHaveResolvedWith(false)
   })
 
-  it('fails when GH_PAT_READ_ORG is rejected and fail-on-error is true', async () => {
+  function arrange_rejected_pat(fail_on_error: boolean): void {
     github_context_mock.eventName = 'issues'
     github_context_mock.payload.action = 'opened'
     github_context_mock.payload.issue = {
@@ -269,15 +269,21 @@ describe('action', () => {
       user: { login: 'ghosty' },
       author_association: 'NONE'
     }
-    core_getBooleanInput_spy.mockImplementation(
-      name => name === 'skip-internal-contributors' || name === 'fail-on-error'
-    )
+    core_getBooleanInput_spy.mockImplementation(name => {
+      if (name === 'skip-internal-contributors') return true
+      if (name === 'fail-on-error') return fail_on_error
+      return false
+    })
     octokit_checkCollaborator.mockImplementation(not_a_collaborator)
     octokit_checkMembershipForUser.mockImplementation(() => {
       const err = new Error('Bad credentials') as Error & { status: number }
       err.status = 401
       throw err
     })
+  }
+
+  it('fails when GH_PAT_READ_ORG is rejected and fail-on-error is true', async () => {
+    arrange_rejected_pat(true)
 
     await main.run()
 
@@ -287,20 +293,7 @@ describe('action', () => {
   })
 
   it('continues greeting and reports a rejected PAT when fail-on-error is false', async () => {
-    github_context_mock.eventName = 'issues'
-    github_context_mock.payload.action = 'opened'
-    github_context_mock.payload.issue = {
-      number: 123,
-      user: { login: 'ghosty' },
-      author_association: 'NONE'
-    }
-    core_getBooleanInput_spy.mockImplementation(name => name === 'skip-internal-contributors')
-    octokit_checkCollaborator.mockImplementation(not_a_collaborator)
-    octokit_checkMembershipForUser.mockImplementation(() => {
-      const err = new Error('Bad credentials') as Error & { status: number }
-      err.status = 401
-      throw err
-    })
+    arrange_rejected_pat(false)
     octokit_listCommits_mock.mockResolvedValue({ data: [] })
     octokit_listForRepo_mock.mockReturnValue({ data: [{}] })
 
